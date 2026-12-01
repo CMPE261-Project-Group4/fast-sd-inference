@@ -114,7 +114,8 @@ def draw(rows: pd.DataFrame, title: str, subtitle: str, out: Path, clip_min: flo
     fig.text(0.99, 0.01, "Red: whole 95 % CI below zero", ha="right", fontsize=8, color="#555555")
     fig.subplots_adjust(top=1 - 0.95 / fig.get_figheight(), bottom=0.9 / fig.get_figheight(), left=0.22, right=0.98)
     out.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out, dpi=200)
+    # "tight" grows the canvas to fit the longest run label instead of clipping it at the left edge.
+    fig.savefig(out, dpi=200, bbox_inches="tight", pad_inches=0.15)
     plt.close(fig)
     return out
 
