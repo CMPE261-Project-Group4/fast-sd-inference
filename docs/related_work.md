@@ -33,7 +33,8 @@ loses 0.31 CLIP points at 20 steps, while DDIM, DPM-Solver++ and Euler keep or r
   shallow skip branch. Our baseline reproduces the CLIP Scores the paper reports for 50-step PLMS
   on COCO and PartiPrompts (30.33 vs 30.30; 29.73 vs 29.51, ViT-g/14).
   What our data adds: DeepCache interval 3 is free alone but interacts with a 20-step sampler,
-  because only 7 full UNet calls remain (−0.21 CLIP interaction in the 2³ factorial).
+  because only 7 full UNet calls remain (γ = −0.42 CLIP on the 4090; the Yates S × C
+  effect in `report/local4090/factorial_effects.csv` is half of that, −0.21).
 
 ## Related methods we do not run
 

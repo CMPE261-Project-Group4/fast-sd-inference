@@ -19,6 +19,7 @@ data/coco/
 logs/*
 !logs/.gitkeep
 slurm-*.out
+report/figures/*.png
 
 # OS / editor
 .DS_Store
