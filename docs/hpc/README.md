@@ -55,12 +55,13 @@ Each phase is one branch, `hpc/p<N>-<name>`, stacked on the one before. Each get
 | 6 Pilot (G2) | first results on 200 prompts | seconds per image and full-sweep GPU-hours reported; team picks the sweep size | **pass** (jobs 100435–100548); the sweep runs on all 3,632 prompts |
 | 7 Orchestration | one command runs an experiment file and resumes after failures | a cancelled task reruns alone | **pass** (arrays 100683, 100689, 100695) |
 | 8 Full sweeps | each optimization alone, on the full prompt set | all runs done and checked | **pass** (arrays 101761, 101767); gate G3 moved to its own phase |
-| Selection (G3) | analyze the single-technique results and choose the combinations to run | team confirms the combined settings | not started; to be planned |
+| Selection (G3) | analyze the single-technique results and choose the combinations to run | team confirms the combined settings | **data in** (2026-11-07): `05_combined` on a local RTX 4090, all 3,632 prompts; the team's choice is pending |
 | 9 Combined + FID | combined runs, leave-one-out ablation, FID | final summaries for the report | not started |
 
-## Where we are (2026-11-06)
+## Where we are (2026-11-12)
 
-- **Branches:** Phases 0–7 are merged into `main` (PRs #1–#10). Phase 8 is complete on `hpc/p8-sweeps`, branched from `main` at 28b8378, waiting to be pushed and reviewed.
+- **Branches:** Phases 0–8 are merged into `main` (PRs #1–#11). The selection phase's 4090 runs are merged too (`local/4090-combined`, PR #12). Phase 9 hasn't started.
+- **Waiting on:** the team's choice of combined settings (gate G3), then gate G4.
 - **Sweep size (gate G2, Dan, 2026-11-02):** all 3,632 prompts of `eval_prompts.jsonl`, the default in `configs/base.yaml`.
 - **Works now:**
   - the shared environment;
@@ -81,6 +82,7 @@ Each phase is one branch, `hpc/p<N>-<name>`, stacked on the one before. Each get
   - each prompt's starting noise comes from its own CPU generator, drawn in float32, so a seed gives the same noise on any GPU and in FP16 and FP32 runs alike;
   - **one command per sweep (Phase 7, arrays 100683–100695):** `scripts/hpc/submit_experiment.sh` runs experiment files as a Slurm job array, 4 runs at once, and chains the evaluation. Run again after a failed or cancelled task, it redoes only the unfinished runs. Runs are staged on the node's SSD, so a run on `/scratch` with a `perf.json` is complete. See [DEVELOPMENT.md §3](DEVELOPMENT.md#3-running-jobs);
   - **the sweep (Phase 8, arrays 101761 and 101767):** all 17 runs of `00`–`04` on all 3,632 prompts, on cs004, quality-scored and checked, plus a baseline on cs003. [report/sweeps/](../../report/sweeps/) has the tables, per source and per Challenge, with paired confidence intervals and q-values (`scripts/analyze_sweep.py`), the cost model's check and a forecast of the combinations;
+  - **the combined runs for gate G3 (local RTX 4090, 2026-11-06 to 2026-11-07, no job IDs):** `05_combined.yaml`, a 2³ factorial over sampler, precision and DeepCache plus four extensions, 12 runs on all 3,632 prompts, quality-scored. 10 of 12 pass `check_run.py --expect-quality`; the other two each have one early row with low stage coverage, accepted (Ruixiang, 2026-11-07). [report/local4090/](../../report/local4090/) has the tables;
   - 159 unit tests, plus 3 `slow` ones run by hand.
 - **Watch out:**
   - **GPU 0 on cs002 is broken**: every 1-GPU job that lands there fails with "busy or unavailable". Submit GPU jobs with `sbatch --exclude=cs002 …` until the admins fix it.
@@ -102,18 +104,28 @@ Each phase is one branch, `hpc/p<N>-<name>`, stacked on the one before. Each get
   | `deepcache_i5` | 1.748 | 3.33× | 4.97 | −0.04 [−0.15, +0.07] | 0.329 |
 
   Fewer PNDM steps lose quality; at 20 steps the other schedulers don't. FP16 changes nothing measurable, and DeepCache holds its CLIP Score up to interval 5.
+- **Combined results** (RTX 4090, TF32 off, all 3,632 prompts; speedups against a baseline on the same GPU, so don't mix them with the A100 table above; the full table is in [PROGRESS.md](PROGRESS.md#selection-g3-data-05_combined-on-a-local-rtx-4090-2026-11-06-to-2026-11-07)):
+
+  | Settings | Speedup (4090) | ΔCLIP ViT-g/14 [95 % CI] |
+  |---|---|---|
+  | FP16 + DPM-Solver++ 20 + DeepCache i3 (`combined_all`) | 11.17×, batch 4 18.67× | −0.22 [−0.34, −0.09] |
+  | FP16 + DPM-Solver++ 20 + DeepCache i2 (`combined_all_i2`) | 8.82× | −0.02 [−0.13, +0.09] |
+  | FP16 + DPM-Solver++ 30 + DeepCache i3 (`combined_all_s30`) | 8.25× | +0.02 [−0.09, +0.13] |
+  | FP16 + DPM-Solver++ 20, no DeepCache (`combined_no_deepcache`) | 5.59× | +0.13 [+0.04, +0.22] |
+
+  FP16 combines with either of the others at no cost. DPM-Solver++ 20 and DeepCache i3 keep quality alone but lose it together: at 20 steps, interval 3 leaves only 7 full UNet calls. About 10 full calls (`_i2`, `_s30`) bring it back. The speedups don't multiply (13.9× predicted, 11.2× measured), because the text encoder, VAE and per-step overhead don't shrink with the UNet.
 
 ## Next steps
 
-1. **Push `hpc/p8-sweeps` and open Phase 8's PR.**
-2. **Plan the selection phase (gate G3):** analyze the single-technique results to choose the combinations worth running; then the team confirms the settings for `05_combined.yaml`, now FP16 + DPM-Solver++ 2M at 20 steps + DeepCache interval 3. [PROGRESS.md](PROGRESS.md#what-the-sweep-says-for-gate-g3) has what the sweep says about them and the alternatives.
+1. **Gate G3: the team picks the combined settings** from the candidates above, and Dan confirms them. The settings `05_combined.yaml` started from (FP16 + DPM-Solver++ 20 + DeepCache i3) lose CLIP Score, so the choice is between speed and staying level with the baseline. `combined_all_i2` at batch 4 wasn't run. [PROGRESS.md](PROGRESS.md#what-it-says-for-gate-g3) has the details.
+2. **Gate G4:** decide whether to add 3,000 COCO prompts so FID can use 5,000 images.
 
 **After that:**
-- **Phase 9:** the combined runs (`05_combined` adds about 4.1 GPU-hours) and the final summaries.
+- **Phase 9** (`hpc/p9-combined`): set `05_combined.yaml` from gate G3, run the combined and leave-one-out runs on the A100 (the 4090's speedups don't carry over: FP16 is 4.03× on the A100 against 2.22× on the 4090), FID if G4 says so, and the final summaries in `report/final/`.
 
 **Decisions the team still owes** (each one is recorded in PROGRESS.md when made):
 
 | When | Decision |
 |---|---|
-| Gate G3 (its own phase, before Phase 9) | The combined settings for `05_combined.yaml` |
+| Gate G3 (its own phase, before Phase 9; data in since 2026-11-07) | The combined settings for `05_combined.yaml` |
 | Gate G4 | Whether to add 3,000 COCO prompts so FID can use 5,000 images |
