@@ -190,8 +190,9 @@ the detailed log with job IDs is [docs/hpc/PROGRESS.md](docs/hpc/PROGRESS.md). A
 | … the same at batch 4 | 4090 | 18.67× | −0.23 [−0.35, −0.10] |
 
 - At 20 steps the sampler decides quality: PNDM loses, DDIM / DPM-Solver++ / Euler don't.
-- In the 2³ factorial the only sizeable interaction is DPM-Solver++ 20 × DeepCache i3 on CLIP (−0.21):
-  together they leave 7 full UNet calls. Keeping 10 (interval 2, or 30 steps) removes the loss.
+- In the 2³ factorial the only sizeable interaction is DPM-Solver++ 20 × DeepCache i3 on CLIP:
+  γ = Δ(S+D) − Δ(S) − Δ(D) = −0.42 on the 4090 (−0.43 on the A100 in the report). `factorial_effects.csv`
+  reports Yates effects, which are half of that contrast (S × C = −0.21). Together they leave 7 full UNet calls. Keeping 10 (interval 2, or 30 steps) removes the loss.
 - Speedups don't multiply: the full combination reaches 80 % of the product of its singles,
   because the text encoder, VAE and per-step overhead don't shrink.
 - Don't compare speedups across GPUs: FP16 gives 4.03× on the A100 but 2.22× on the 4090.
